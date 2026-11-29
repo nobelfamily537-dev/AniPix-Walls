@@ -16,7 +16,7 @@ CAT = (os.environ.get("CATEGORY", "anime").strip() or "anime")
 FORCE_TAGS = [t.strip().lower() for t in os.environ.get("TAGS", "").split(",") if t.strip()]
 REPO = os.environ.get("GITHUB_REPOSITORY", "nobelfamily537-dev/AniPix-Walls")
 BRANCH = os.environ.get("BRANCH", "main")
-RAW = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}"
+RAW = f"https://cdn.jsdelivr.net/gh/{REPO}@{BRANCH}"
 
 UA = {
     "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -31,6 +31,8 @@ data.setdefault("categories", {}).setdefault(CAT, [])
 data.setdefault("tags", {})
 existing_ids = {e["id"] for e in data["categories"][CAT]}
 known_tags = [t for t in data["tags"].keys() if len(t) >= 3]
+TODAY = __import__("datetime").datetime.now(__import__("datetime").timezone(
+    __import__("datetime").timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
 
 
 def meta(html_text, prop):
@@ -88,18 +90,19 @@ for url in URLS:
             print(f"SKIP (already added): {wid}"); continue
 
         full = ImageOps.fit(crop_9x16(im), (1080, 1920), method=Image.LANCZOS)
-        full.save(f"{CAT}/{wid}.jpg", "JPEG", quality=92, optimize=True, progressive=True)
+        full.save(f"{CAT}/{wid}.webp", "WEBP", quality=85, method=6)
         full.resize((360, 640), Image.LANCZOS).save(
-            f"{CAT}/{wid}_thumb.jpg", "JPEG", quality=80, optimize=True, progressive=True)
+            f"{CAT}/{wid}_thumb.webp", "WEBP", quality=80, method=6)
 
         tags = sorted(set(["pinterest"] + FORCE_TAGS +
                        (auto_tags(text) if not FORCE_TAGS else [])))  # no guessing when caller gives tags
         data["categories"][CAT].insert(0, {
             "id": wid,
-            "thumb": f"{RAW}/{CAT}/{wid}_thumb.jpg",
-            "full": f"{RAW}/{CAT}/{wid}.jpg",
-            "alt": f"{RAW}/{CAT}/{wid}.jpg",
+            "thumb": f"{RAW}/{CAT}/{wid}_thumb.webp",
+            "full": f"{RAW}/{CAT}/{wid}.webp",
+            "alt": f"{CAT} wallpaper",
             "tags": ",".join(tags),   # REQUIRED: the app searches this per-entry field
+            "date": TODAY,
         })
         for t in tags:
             data["tags"].setdefault(t, [])
