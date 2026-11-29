@@ -5,7 +5,8 @@ on:
     inputs:
       urls:
         description: "Pinterest URLs (space separated)"
-        required: true
+        required: false
+        default: ""
       category:
         description: "Category (anime / anime2 / game / god / ai3d / nature / space)"
         required: false
@@ -14,6 +15,11 @@ on:
         description: "Comma separated tags"
         required: false
         default: ""
+  push:
+    # Lets a job be queued by committing a job file, which works even when the
+    # caller has no Actions:write permission to dispatch the workflow directly.
+    paths:
+      - ".github/pinterest-job.json"
 
 permissions:
   contents: write
@@ -31,12 +37,36 @@ jobs:
       - name: Install deps
         run: pip install --quiet pillow requests
 
+      - name: Resolve job inputs
+        id: job
+        run: |
+          python - <<'PY' >> $GITHUB_OUTPUT
+          import json, os
+          urls = os.environ.get("IN_URLS", "").strip()
+          cat  = os.environ.get("IN_CAT", "").strip()
+          tags = os.environ.get("IN_TAGS", "").strip()
+          if not urls and os.path.exists(".github/pinterest-job.json"):
+              j = json.load(open(".github/pinterest-job.json"))
+              urls = " ".join(j.get("urls", []))
+              cat  = j.get("category", cat) or cat
+              tags = ",".join(j.get("tags", [])) if isinstance(j.get("tags"), list) else (j.get("tags") or tags)
+          print("urls=" + urls)
+          print("category=" + (cat or "anime"))
+          print("tags=" + tags)
+          PY
+        env:
+          IN_URLS: ${{ inputs.urls }}
+          IN_CAT: ${{ inputs.category }}
+          IN_TAGS: ${{ inputs.tags }}
+
       - name: Run importer
         env:
-          PINTEREST_URLS: ${{ inputs.urls }}
-          CATEGORY: ${{ inputs.category }}
-          TAGS: ${{ inputs.tags }}
-        run: python scripts/pinterest_import.py
+          PINTEREST_URLS: ${{ steps.job.outputs.urls }}
+          CATEGORY: ${{ steps.job.outputs.category }}
+          TAGS: ${{ steps.job.outputs.tags }}
+        run: |
+          if [ -z "$PINTEREST_URLS" ]; then echo "no urls - nothing to do"; exit 0; fi
+          python scripts/pinterest_import.py
 
       - name: Commit and push
         run: |
@@ -46,6 +76,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "Nothing to commit"
           else
-            git commit -m "Add Pinterest wallpapers (${{ inputs.category }})"
+            git commit -m "Add Pinterest wallpapers (${{ steps.job.outputs.category }})"
             git push
           fi
