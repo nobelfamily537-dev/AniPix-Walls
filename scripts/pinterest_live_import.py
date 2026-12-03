@@ -30,6 +30,8 @@ FORCE_TAGS = [t.strip().lower() for t in os.environ.get("TAGS", "").split(",") i
 REPO = os.environ.get("GITHUB_REPOSITORY", "nobelfamily537-dev/AniPix-Walls")
 BRANCH = os.environ.get("BRANCH", "main")
 RAW = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}"
+TODAY = __import__("datetime").datetime.now(__import__("datetime").timezone(
+    __import__("datetime").timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
 
 UA = {
     "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -164,6 +166,7 @@ for entry in URLS:
             "alt": f"{RAW}/{CAT}/{wid}.mp4",
             "tags": ",".join(tags),
             "isLive": True,
+            "date": TODAY,
             "video": True,
         })
         for t in tags:
