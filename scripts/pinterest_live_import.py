@@ -30,6 +30,8 @@ FORCE_TAGS = [t.strip().lower() for t in os.environ.get("TAGS", "").split(",") i
 REPO = os.environ.get("GITHUB_REPOSITORY", "nobelfamily537-dev/AniPix-Walls")
 BRANCH = os.environ.get("BRANCH", "main")
 RAW = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}"
+TODAY = __import__("datetime").datetime.now(__import__("datetime").timezone(
+    __import__("datetime").timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
 
 UA = {
     "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -102,26 +104,30 @@ def gif_to_mp4(gif_path, mp4_path):
     return subprocess.run(cmd).returncode == 0 and os.path.exists(mp4_path)
 
 
-def compress_mp4(src, dst, crf="24"):
-    """Re-encode a downloaded mp4 smaller without visible quality loss.
+def compress_mp4(src, dst, budget_kb=3000):
+    """Re-encode smaller, stepping the CRF up only as far as the size budget needs.
 
-    Strips the audio track (a wallpaper has no use for it, and on these clips it
-    is usually a few hundred KB), caps the long edge at 1080, and uses CRF 24 at
-    preset slow, which is close to visually transparent at phone size. Falls back
-    to the original file if ffmpeg is unavailable or the result is bigger.
+    Audio is dropped (a wallpaper has no use for it), the long edge is capped at
+    1080, and CRF starts at 24 - visually transparent at phone size. If the result
+    is still over the budget the CRF steps to 26, then 28, so the smallest amount
+    of quality is given up for the size asked for.
     """
     if not FF or not os.path.exists(src):
         return False
-    cmd = [FF, "-y", "-loglevel", "error", "-i", src,
-           "-c:v", "libx264", "-crf", crf, "-preset", "slow",
-           "-pix_fmt", "yuv420p", "-an",
-           "-vf", "scale='min(1080,iw)':-2",
-           "-movflags", "+faststart", dst]
-    if subprocess.run(cmd).returncode != 0 or not os.path.exists(dst):
-        return False
-    if os.path.getsize(dst) == 0:
-        return False
-    return True
+    for crf in ("24", "26", "28"):
+        tmp = dst + ".try"
+        cmd = [FF, "-y", "-loglevel", "error", "-i", src,
+               "-c:v", "libx264", "-crf", crf, "-preset", "slow",
+               "-pix_fmt", "yuv420p", "-an",
+               "-vf", "scale='min(1080,iw)':-2",
+               "-movflags", "+faststart", tmp]
+        if subprocess.run(cmd).returncode == 0 and os.path.exists(tmp) and os.path.getsize(tmp) > 0:
+            if os.path.getsize(tmp) <= budget_kb * 1024 or crf == "28":
+                os.replace(tmp, dst)
+                print(f"  compressed at CRF {crf}: {os.path.getsize(src)//1024}KB -> {os.path.getsize(dst)//1024}KB")
+                return True
+            os.remove(tmp)
+    return False
 
 
 def split_entry(entry):
@@ -205,6 +211,7 @@ for entry in URLS:
             "tags": ",".join(tags),
             "isLive": True,
             "video": True,
+            "date": TODAY,
         })
         for t in tags:
             data["tags"].setdefault(t, [])
