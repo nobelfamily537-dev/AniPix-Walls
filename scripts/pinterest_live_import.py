@@ -30,8 +30,6 @@ FORCE_TAGS = [t.strip().lower() for t in os.environ.get("TAGS", "").split(",") i
 REPO = os.environ.get("GITHUB_REPOSITORY", "nobelfamily537-dev/AniPix-Walls")
 BRANCH = os.environ.get("BRANCH", "main")
 RAW = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}"
-TODAY = __import__("datetime").datetime.now(__import__("datetime").timezone(
-    __import__("datetime").timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
 
 UA = {
     "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -104,6 +102,28 @@ def gif_to_mp4(gif_path, mp4_path):
     return subprocess.run(cmd).returncode == 0 and os.path.exists(mp4_path)
 
 
+def compress_mp4(src, dst, crf="24"):
+    """Re-encode a downloaded mp4 smaller without visible quality loss.
+
+    Strips the audio track (a wallpaper has no use for it, and on these clips it
+    is usually a few hundred KB), caps the long edge at 1080, and uses CRF 24 at
+    preset slow, which is close to visually transparent at phone size. Falls back
+    to the original file if ffmpeg is unavailable or the result is bigger.
+    """
+    if not FF or not os.path.exists(src):
+        return False
+    cmd = [FF, "-y", "-loglevel", "error", "-i", src,
+           "-c:v", "libx264", "-crf", crf, "-preset", "slow",
+           "-pix_fmt", "yuv420p", "-an",
+           "-vf", "scale='min(1080,iw)':-2",
+           "-movflags", "+faststart", dst]
+    if subprocess.run(cmd).returncode != 0 or not os.path.exists(dst):
+        return False
+    if os.path.getsize(dst) == 0:
+        return False
+    return True
+
+
 def split_entry(entry):
     if "|" in entry:
         u, t = entry.split("|", 1)
@@ -136,7 +156,25 @@ for entry in URLS:
         vr.raise_for_status()
         mp4 = f"{CAT}/{wid}.mp4"
         if kind == "mp4":
-            open(mp4, "wb").write(vr.content)
+            tmp_raw = mp4 + ".orig"
+            open(tmp_raw, "wb").write(vr.content)
+            if os.path.getsize(tmp_raw) > 700 * 1024:
+                tmp_out = mp4 + ".small"
+                if compress_mp4(tmp_raw, tmp_out):
+                    before = os.path.getsize(tmp_raw) // 1024
+                    after = os.path.getsize(tmp_out) // 1024
+                    if after < before:
+                        os.replace(tmp_out, mp4)
+                        print(f"  compressed {before}KB -> {after}KB "
+                              f"({100 - int(after * 100 / before)}% smaller)")
+                    else:
+                        os.replace(tmp_raw, mp4)
+                else:
+                    os.replace(tmp_raw, mp4)
+                for f_ in (tmp_raw, tmp_out):
+                    if os.path.exists(f_): os.remove(f_)
+            else:
+                os.replace(tmp_raw, mp4)
         else:
             with tempfile.NamedTemporaryFile(suffix=".gif", delete=False) as tf:
                 tf.write(vr.content); gif = tf.name
@@ -166,7 +204,6 @@ for entry in URLS:
             "alt": f"{RAW}/{CAT}/{wid}.mp4",
             "tags": ",".join(tags),
             "isLive": True,
-            "date": TODAY,
             "video": True,
         })
         for t in tags:
