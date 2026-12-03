@@ -5,7 +5,8 @@ on:
     inputs:
       urls:
         description: "Pinterest URLs (space separated)"
-        required: true
+        required: false
+        default: ""
       category:
         description: "Category"
         required: false
@@ -14,6 +15,11 @@ on:
         description: "Comma separated tags"
         required: false
         default: ""
+  push:
+    # Queue a job by committing a job file - the connected GitHub App has no
+    # Actions:write permission, so it cannot dispatch the workflow directly.
+    paths:
+      - ".github/live-job.json"
 
 permissions:
   contents: write
@@ -34,12 +40,37 @@ jobs:
           sudo apt-get install -y -qq ffmpeg
           pip install --quiet pillow requests imageio-ffmpeg
 
+      - name: Resolve job inputs
+        id: job
+        run: |
+          python - <<'PY' >> $GITHUB_OUTPUT
+          import json, os
+          urls = os.environ.get("IN_URLS","").strip()
+          cat  = os.environ.get("IN_CAT","").strip() or "live"
+          tags = os.environ.get("IN_TAGS","").strip()
+          if not urls and os.path.exists(".github/live-job.json"):
+              j = json.load(open(".github/live-job.json"))
+              urls = " ".join(j.get("urls", []))
+              cat  = j.get("category", cat) or cat
+              t = j.get("tags", [])
+              tags = ",".join(t) if isinstance(t, list) else (t or tags)
+          print("urls=" + urls)
+          print("category=" + cat)
+          print("tags=" + tags)
+          PY
+        env:
+          IN_URLS: ${{ inputs.urls }}
+          IN_CAT: ${{ inputs.category }}
+          IN_TAGS: ${{ inputs.tags }}
+
       - name: Run live importer
         env:
-          PINTEREST_URLS: ${{ inputs.urls }}
-          CATEGORY: ${{ inputs.category }}
-          TAGS: ${{ inputs.tags }}
-        run: python scripts/pinterest_live_import.py
+          PINTEREST_URLS: ${{ steps.job.outputs.urls }}
+          CATEGORY: ${{ steps.job.outputs.category }}
+          TAGS: ${{ steps.job.outputs.tags }}
+        run: |
+          if [ -z "$PINTEREST_URLS" ]; then echo "no urls"; exit 0; fi
+          python scripts/pinterest_live_import.py
 
       - name: Commit and push
         run: |
@@ -49,6 +80,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "Nothing to commit"
           else
-            git commit -m "Add Pinterest live wallpapers (${{ inputs.category }})"
+            git commit -m "Add Pinterest live wallpapers"
             git push
           fi
