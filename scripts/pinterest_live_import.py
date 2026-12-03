@@ -115,7 +115,7 @@ def compress_mp4(src, dst, budget_kb=3000):
     if not FF or not os.path.exists(src):
         return False
     for crf in ("24", "26", "28"):
-        tmp = dst + ".try"
+        tmp = dst + ".try.mp4"
         cmd = [FF, "-y", "-loglevel", "error", "-i", src,
                "-c:v", "libx264", "-crf", crf, "-preset", "slow",
                "-pix_fmt", "yuv420p", "-an",
@@ -162,10 +162,10 @@ for entry in URLS:
         vr.raise_for_status()
         mp4 = f"{CAT}/{wid}.mp4"
         if kind == "mp4":
-            tmp_raw = mp4 + ".orig"
+            tmp_raw = mp4 + ".src.mp4"
             open(tmp_raw, "wb").write(vr.content)
             if os.path.getsize(tmp_raw) > 700 * 1024:
-                tmp_out = mp4 + ".small"
+                tmp_out = mp4 + ".out.mp4"
                 if compress_mp4(tmp_raw, tmp_out):
                     before = os.path.getsize(tmp_raw) // 1024
                     after = os.path.getsize(tmp_out) // 1024
