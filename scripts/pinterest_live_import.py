@@ -114,17 +114,17 @@ def compress_mp4(src, dst, budget_kb=3000):
     """
     if not FF or not os.path.exists(src):
         return False
-    for crf in ("24", "26", "28"):
+    for crf, cap in (("24", 1080), ("26", 1080), ("28", 1080), ("30", 720)):
         tmp = dst + ".try.mp4"
         cmd = [FF, "-y", "-loglevel", "error", "-i", src,
                "-c:v", "libx264", "-crf", crf, "-preset", "slow",
                "-pix_fmt", "yuv420p", "-an",
-               "-vf", "scale='min(1080,iw)':-2",
+               "-vf", f"scale='min({cap},iw)':-2",
                "-movflags", "+faststart", tmp]
         if subprocess.run(cmd).returncode == 0 and os.path.exists(tmp) and os.path.getsize(tmp) > 0:
-            if os.path.getsize(tmp) <= budget_kb * 1024 or crf == "28":
+            if os.path.getsize(tmp) <= budget_kb * 1024 or crf == "30":
                 os.replace(tmp, dst)
-                print(f"  compressed at CRF {crf}: {os.path.getsize(src)//1024}KB -> {os.path.getsize(dst)//1024}KB")
+                print(f"  compressed at CRF {crf} cap {cap}px: {os.path.getsize(src)//1024}KB -> {os.path.getsize(dst)//1024}KB")
                 return True
             os.remove(tmp)
     return False
