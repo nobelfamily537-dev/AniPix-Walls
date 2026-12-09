@@ -1,0 +1,7 @@
+ideas-page     status=404 bytes=0 img_urls=0 pin_ids=0
+search-page    status=200 bytes=599932 img_urls=4 pin_ids=0
+   sample: pinimg.com/originals/d5/3b/01/d53b014d86a6b6761bf649a0ed813c2b.png
+board-page     status=200 bytes=599932 img_urls=3 pin_ids=0
+   sample: pinimg.com/originals/d5/3b/01/d53b014d86a6b6761bf649a0ed813c2b.png
+pin-shortlink  status=200 bytes=599926 img_urls=4 pin_ids=0
+   sample: pinimg.com/originals/d5/3b/01/d53b014d86a6b6761bf649a0ed813c2b.png
